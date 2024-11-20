@@ -103,6 +103,7 @@ class CloudentityAuth {
     const dynamicIdpHint = dynamicOptions && dynamicOptions.idpHint && optionalString(dynamicOptions.idpHint);
     const loginHintIdentifier = dynamicOptions && dynamicOptions.loginHintIdentifier && notEmptyString(dynamicOptions.loginHintIdentifier);
     const acrValues = dynamicOptions && dynamicOptions.acrValues && notEmptyString(dynamicOptions.acrValues);
+    const authenticationCode = dynamicOptions && dynamicOptions.authenticationCode && notEmptyString(dynamicOptions.authenticationCode);
 
     const finalOptions = {
       ...this.options,
@@ -112,6 +113,7 @@ class CloudentityAuth {
       ...(dynamicIdpHint ? {idpHint: dynamicOptions.idpHint} : {}),
       ...(loginHintIdentifier ? {loginHintIdentifier: dynamicOptions.loginHintIdentifier} : {}),
       ...(acrValues ? {acrValues: dynamicOptions.acrValues} : {}),
+      ...(authenticationCode ? {authenticationCode: dynamicOptions.authenticationCode} : {}),
     };
 
     const prompt = dynamicOptions && dynamicOptions.prompt;
@@ -509,7 +511,8 @@ class CloudentityAuth {
         + `${silentAuth ? `&prompt=none&method_hint=${methodHint || ''}` : ''}`
         + `${options.idpHint ? `&idp_hint=${options.idpHint}` : ''}`
         + `${options.loginHintIdentifier ? `&login_hint=${encodeURIComponent(options.loginHintIdentifier)}` : ''}`
-        + `${options.acrValues ? `&acr_values=${encodeURIComponent(options.acrValues)}` : ''}`;
+        + `${options.acrValues ? `&acr_values=${encodeURIComponent(options.acrValues)}` : ''}`
+        + `${options.authenticationCode ? `&authentication_code=${encodeURIComponent(options.authenticationCode)}` : ''}`;
     });
   }
 
