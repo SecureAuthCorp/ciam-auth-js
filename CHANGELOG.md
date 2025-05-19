@@ -1,4 +1,4 @@
-## [Unreleased]
+## [2.0.7] - 2025-05-19
 ### Added
 - Token exchange method
 - Flag to disable library automatically setting access token, allowing client app more fine-grained control
