@@ -5,6 +5,7 @@
 - idp_hint, login_hint support in authorize
 - Dynamic redirect URI support
 - acr_values support in authorize
+- authentication_code support in authorize
 
 ### Fixed
 - Silent authentication doesn't give up after first fail
