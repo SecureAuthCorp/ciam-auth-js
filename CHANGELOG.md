@@ -6,6 +6,13 @@
 - Dynamic redirect URI support
 - acr_values support in authorize
 - authentication_code support in authorize
+- store client_id in state
+- add stopSilentAuthentication method
+
+### Changed
+- silentAuthentication method not accepting 'timeout ratio factor' number as the argument anymore, but a configuration object with the following properties:
+  - `timeoutRatioFactor` (number) - must be a number greater than `0` and less than `1` (default: `0.75`)
+  - `runImmediately` (boolean) - if set to `true`, the method will run immediately without waiting for the timeout (default: `false`)
 
 ### Fixed
 - Silent authentication doesn't give up after first fail
