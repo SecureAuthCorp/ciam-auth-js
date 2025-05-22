@@ -92,6 +92,9 @@ class CloudentityAuth {
     this.pkceStoragePrefix = `${this.options.tenantId}_${this.options.authorizationServerId}_${this.options.clientId}`
 
     this.silentAuthCheckInterval = undefined;
+
+    window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue || Promise.resolve();
+    window.CloudentityAuthJsSilentAuthPendingResolves = window.CloudentityAuthJsSilentAuthPendingResolves || [];
   }
 
   /**
@@ -438,6 +441,11 @@ class CloudentityAuth {
                         iframeToRemove && document.body.removeChild(iframeToRemove);
                         clearTimeout(timeoutSetTimeoutId);
                         window.removeEventListener('message', listener);
+
+                        const resolver = window.CloudentityAuthJsSilentAuthPendingResolves.shift();
+                        if (resolver) {
+                          resolver.resolve();
+                        }
                     }
                 };
 
@@ -450,7 +458,13 @@ class CloudentityAuth {
     const runSilentAuthFn = () => {
       const token = CloudentityAuth._getAccessToken(this.options);
       if (!token) {
-        startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, undefined, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue.then(() => {
+          const deferred = createDeferred();
+          startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, undefined, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthPendingResolves.push(deferred);
+          return deferred.promise;
+        });
+
         return;
       }
       if (!CloudentityAuth._isJWT(token)) {
@@ -467,7 +481,12 @@ class CloudentityAuth {
       const validateTimeoutRatioFactor = typeof timeoutRatioFactor === 'number' && timeoutRatioFactor > 0 && timeoutRatioFactor < 1;
 
       if (ratio > ((validateTimeoutRatioFactor && timeoutRatioFactor) || 0.75) || !token) {
-        startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, methodHint, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue.then(() => {
+          const deferred = createDeferred();
+          startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, methodHint, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthPendingResolves.push(deferred);
+          return deferred.promise;
+        });
       }
     }
 
@@ -651,6 +670,16 @@ class CloudentityAuth {
   static _isJWT (token) {
     return token && (token.match(/\./g) || []).length === 2
   }
+}
+
+function createDeferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+
+  return { promise, resolve, reject };
 }
 
 export default CloudentityAuth;
