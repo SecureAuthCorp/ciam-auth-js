@@ -92,6 +92,9 @@ class CloudentityAuth {
     this.pkceStoragePrefix = `${this.options.tenantId}_${this.options.authorizationServerId}_${this.options.clientId}`
 
     this.silentAuthCheckInterval = undefined;
+
+    window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue || Promise.resolve();
+    window.CloudentityAuthJsSilentAuthPendingResolves = window.CloudentityAuthJsSilentAuthPendingResolves || [];
   }
 
   /**
@@ -181,19 +184,32 @@ class CloudentityAuth {
     const accessToken = CloudentityAuth._getAccessToken(this.options);
 
     if (params.code) {
-      const lsState = getLocalStorageItem(`${this.pkceStoragePrefix}_pkce_state`);
-      const decodedLsState = btoa(lsState);
-      const decodedParamsState = btoa(decodeURIComponent(params.state));
+      const lsStateStr = getLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_pkce_state`)
+      const lsStateObj = getLocalStorageItem(`${this.pkceStoragePrefix}_pkce_state`);
+      const decodedLsState = atob(lsStateObj);
 
-      if (decodedLsState.state !== decodedParamsState.state) {
-        this.cleanUpPkceLocalStorageItems();
-        return Promise.reject({error: ERRORS.UNAUTHORIZED});
-      } else {
+      let parsedLsState = {}
+      try {
+      parsedLsState = JSON.parse(decodedLsState);
+      } catch (e) {
+        //
+      }
+
+      const decodedParamsState = atob(decodeURIComponent(params.state));
+      let parsedParamsState = {}
+      try {
+      parsedParamsState = JSON.parse(decodedParamsState);
+      } catch (e) {
+          //
+      }
+
+      if ((lsStateStr && params.state && (lsStateStr === params.state)) || (parsedLsState.state && parsedParamsState.state && (parsedLsState.state === parsedParamsState.state))) {
+        const pkceCodeVerifier = getLocalStorageItem(`${this.pkceStoragePrefix}_pkce_code_verifier`) || getLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_pkce_code_verifier`)
         const verificationData = 'grant_type=authorization_code'
-          + '&code=' + encodeURIComponent(params.code)
-          + '&client_id=' + encodeURIComponent(this.options.clientId)
-          + '&redirect_uri=' + encodeURIComponent(isSilentAuthFlow && this.options.silentAuthRedirectUri ? this.options.silentAuthRedirectUri : (dynamicRedirectUri || this.options.redirectUri))
-          + '&code_verifier=' + encodeURIComponent(getLocalStorageItem(`${this.pkceStoragePrefix}_pkce_code_verifier`));
+            + '&code=' + encodeURIComponent(params.code)
+            + '&client_id=' + encodeURIComponent(this.options.clientId)
+            + '&redirect_uri=' + encodeURIComponent(isSilentAuthFlow && this.options.silentAuthRedirectUri ? this.options.silentAuthRedirectUri : (dynamicRedirectUri || this.options.redirectUri))
+            + '&code_verifier=' + encodeURIComponent(pkceCodeVerifier);
 
         return global.window.fetch(this.options.tokenUri, {
           method: 'POST',
@@ -202,35 +218,39 @@ class CloudentityAuth {
           },
           body: verificationData
         })
-          .then(CloudentityAuth._handleApiResponse)
-          .then(data => {
+            .then(CloudentityAuth._handleApiResponse)
+            .then(data => {
 
-            if (!this.options.letClientSetAccessToken) {
-              CloudentityAuth._setAccessToken(this.options, data.access_token);
-            }
-
-            if (data.id_token) {
-              if (CloudentityAuth._getValueFromToken('nonce', data.id_token) !== getLocalStorageItem(`${this.pkceStoragePrefix}_token_id_nonce`)) {
-                this.cleanUpPkceLocalStorageItems();
-                return Promise.reject({error: ERRORS.UNAUTHORIZED});
+              if (!this.options.letClientSetAccessToken) {
+                CloudentityAuth._setAccessToken(this.options, data.access_token);
               }
 
-              CloudentityAuth._setIdToken(this.options, data.id_token);
-            }
+              if (data.id_token) {
+                const tokenIdNonce = getLocalStorageItem(`${this.pkceStoragePrefix}_token_id_nonce`) || getLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_token_id_nonce`)
+                if (CloudentityAuth._getValueFromToken('nonce', data.id_token) !== tokenIdNonce) {
+                  this.cleanUpPkceLocalStorageItems();
+                  return Promise.reject({error: ERRORS.UNAUTHORIZED});
+                }
 
-            this.cleanUpPkceLocalStorageItems();
-            if (isSilentAuthFlow) {
-              postSilentAuthSuccessMessage(true);
-            }
-            return data;
-          })
-          .catch(err => {
-            this.cleanUpPkceLocalStorageItems();
-            if (isSilentAuthFlow) {
-              postSilentAuthSuccessMessage(false);
-            }
-            return Promise.reject(err);
-          });
+                CloudentityAuth._setIdToken(this.options, data.id_token);
+              }
+
+              this.cleanUpPkceLocalStorageItems();
+              if (isSilentAuthFlow) {
+                postSilentAuthSuccessMessage(true);
+              }
+              return data;
+            })
+            .catch(err => {
+              this.cleanUpPkceLocalStorageItems();
+              if (isSilentAuthFlow) {
+                postSilentAuthSuccessMessage(false);
+              }
+              return Promise.reject(err);
+            });
+      } else {
+        this.cleanUpPkceLocalStorageItems();
+        return Promise.reject({error: ERRORS.UNAUTHORIZED});
       }
     } else if (params.error) {
       const capitalizeFirstLetter = (string = '') => {
@@ -421,6 +441,11 @@ class CloudentityAuth {
                         iframeToRemove && document.body.removeChild(iframeToRemove);
                         clearTimeout(timeoutSetTimeoutId);
                         window.removeEventListener('message', listener);
+
+                        const resolver = window.CloudentityAuthJsSilentAuthPendingResolves.shift();
+                        if (resolver) {
+                          resolver.resolve();
+                        }
                     }
                 };
 
@@ -433,7 +458,13 @@ class CloudentityAuth {
     const runSilentAuthFn = () => {
       const token = CloudentityAuth._getAccessToken(this.options);
       if (!token) {
-        startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, undefined, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue.then(() => {
+          const deferred = createDeferred();
+          startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, undefined, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthPendingResolves.push(deferred);
+          return deferred.promise;
+        });
+
         return;
       }
       if (!CloudentityAuth._isJWT(token)) {
@@ -450,7 +481,12 @@ class CloudentityAuth {
       const validateTimeoutRatioFactor = typeof timeoutRatioFactor === 'number' && timeoutRatioFactor > 0 && timeoutRatioFactor < 1;
 
       if (ratio > ((validateTimeoutRatioFactor && timeoutRatioFactor) || 0.75) || !token) {
-        startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, methodHint, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthQueue = window.CloudentityAuthJsSilentAuthQueue.then(() => {
+          const deferred = createDeferred();
+          startSilentAuthentication(this.options.tenantId, this.options.authorizationServerId, this.options.scopes, methodHint, `silent-auth-iframe-${this.pkceStoragePrefix}`);
+          window.CloudentityAuthJsSilentAuthPendingResolves.push(deferred);
+          return deferred.promise;
+        });
       }
     }
 
@@ -505,22 +541,30 @@ class CloudentityAuth {
   }
 
   static _calcAuthorizationUrl (options, silentAuth, methodHint) {
-    const state = btoa(JSON.stringify({state: generateRandomString(), client_id: options.clientId }));
-    setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_${options.clientId}_pkce_state`, options.state || state);
+    const stateAsString = generateRandomString();
+    const stateAsObj = btoa(JSON.stringify({state: stateAsString, client_id: options.clientId }));
+
+    setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_${options.clientId}_pkce_state`, options.state || stateAsObj);
+    // for backwards compatibility, store the state as random string in the old location
+    setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_pkce_state`, options.state || stateAsString);
 
     // Create and store a new PKCE code_verifier (the plaintext random secret)
     const codeVerifier = generateRandomString();
     setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_${options.clientId}_pkce_code_verifier`, codeVerifier);
+    // for backwards compatibility, store the code_verifier in the old location
+    setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_pkce_code_verifier`, codeVerifier);
 
     const nonce = generateRandomString();
     setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_${options.clientId}_token_id_nonce`, nonce);
+    // for backwards compatibility, store the nonce in the old location
+    setLocalStorageItem(`${options.tenantId}_${options.authorizationServerId}_token_id_nonce`, nonce);
 
     // Hash and base64-urlencode the secret to use as the challenge
     return pkceChallengeFromVerifier(codeVerifier).then(challengeRes => {
       return options.authorizationUri
         + '?response_type=' + encodeURIComponent(options.responseType.join(' '))
         + '&client_id=' + encodeURIComponent(options.clientId)
-        + '&state=' + encodeURIComponent(options.state || state)
+        + '&state=' + encodeURIComponent(options.state || silentAuth ? stateAsObj : stateAsString)
         + '&nonce=' + encodeURIComponent(nonce)
         + '&scope=' + encodeURIComponent(options.scopes.join(' '))
         + '&redirect_uri=' + encodeURIComponent(silentAuth && options.silentAuthRedirectUri ? options.silentAuthRedirectUri : options.redirectUri)
@@ -568,6 +612,10 @@ class CloudentityAuth {
     removeLocalStorageItem(`${this.pkceStoragePrefix}_pkce_state`);
     removeLocalStorageItem(`${this.pkceStoragePrefix}_pkce_code_verifier`);
     removeLocalStorageItem(`${this.pkceStoragePrefix}_token_id_nonce`);
+
+    removeLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_pkce_state`);
+    removeLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_pkce_code_verifier`);
+    removeLocalStorageItem(`${this.options.tenantId}_${this.options.authorizationServerId}_token_id_nonce`);
   };
 
   static _parseQueryString (string) {
@@ -622,6 +670,16 @@ class CloudentityAuth {
   static _isJWT (token) {
     return token && (token.match(/\./g) || []).length === 2
   }
+}
+
+function createDeferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+
+  return { promise, resolve, reject };
 }
 
 export default CloudentityAuth;
