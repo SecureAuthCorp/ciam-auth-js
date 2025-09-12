@@ -1,3 +1,7 @@
+## [2.0.9] - 2025-09-12
+### Added
+- `debug` query param support in authorize
+
 ## [2.0.7] - 2025-05-19
 ### Added
 - Token exchange method

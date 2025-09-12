@@ -106,6 +106,7 @@ class CloudentityAuth {
     const dynamicState = dynamicOptions && dynamicOptions.state && notEmptyString(dynamicOptions.state);
     const dynamicResponseType = dynamicOptions && dynamicOptions.responseType && notEmptyStringArray(dynamicOptions.responseType);
     const dynamicIdpHint = dynamicOptions && dynamicOptions.idpHint && optionalString(dynamicOptions.idpHint);
+    const dynamicDebug = dynamicOptions && dynamicOptions.debug && optionalString(dynamicOptions.debug);
     const loginHintIdentifier = dynamicOptions && dynamicOptions.loginHintIdentifier && notEmptyString(dynamicOptions.loginHintIdentifier);
     const acrValues = dynamicOptions && dynamicOptions.acrValues && notEmptyString(dynamicOptions.acrValues);
     const authenticationCode = dynamicOptions && dynamicOptions.authenticationCode && notEmptyString(dynamicOptions.authenticationCode);
@@ -116,6 +117,7 @@ class CloudentityAuth {
       ...(dynamicState ? {state: dynamicOptions.state} : {}),
       ...(dynamicResponseType ? {responseType: dynamicOptions.responseType} : {}),
       ...(dynamicIdpHint ? {idpHint: dynamicOptions.idpHint} : {}),
+      ...(dynamicDebug ? {debug: dynamicOptions.debug} : {}),
       ...(loginHintIdentifier ? {loginHintIdentifier: dynamicOptions.loginHintIdentifier} : {}),
       ...(acrValues ? {acrValues: dynamicOptions.acrValues} : {}),
       ...(authenticationCode ? {authenticationCode: dynamicOptions.authenticationCode} : {}),
@@ -434,7 +436,7 @@ class CloudentityAuth {
 
                 const listener = function (e) {
                     if (e.origin !== window.location.origin || iframe.contentWindow !== e.source) {
-                        return;
+                        return;   Opro
                     }
                     if (e.data === (SILENT_AUTH_SUCCESS_MESSAGE || SILENT_AUTH_ERROR_MESSAGE)) {
                         const iframeToRemove = document.getElementById(iframeId);
@@ -573,6 +575,7 @@ class CloudentityAuth {
         + `${options.prompt ? `&prompt=${options.prompt}` : ''}`
         + `${silentAuth ? `&prompt=none&method_hint=${methodHint || ''}` : ''}`
         + `${options.idpHint ? `&idp_hint=${options.idpHint}` : ''}`
+        + `${options.debug ? `&debug=${options.debug}` : ''}`
         + `${options.loginHintIdentifier ? `&login_hint=${encodeURIComponent(options.loginHintIdentifier)}` : ''}`
         + `${options.acrValues ? `&acr_values=${encodeURIComponent(options.acrValues)}` : ''}`
         + `${options.authenticationCode ? `&authentication_code=${encodeURIComponent(options.authenticationCode)}` : ''}`;
