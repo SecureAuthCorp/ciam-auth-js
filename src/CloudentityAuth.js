@@ -436,7 +436,7 @@ class CloudentityAuth {
 
                 const listener = function (e) {
                     if (e.origin !== window.location.origin || iframe.contentWindow !== e.source) {
-                        return;   Opro
+                        return;
                     }
                     if (e.data === (SILENT_AUTH_SUCCESS_MESSAGE || SILENT_AUTH_ERROR_MESSAGE)) {
                         const iframeToRemove = document.getElementById(iframeId);
