@@ -71,11 +71,11 @@ const optionsSpec = {
 
 const validateOptions = validateObject(optionsSpec);
 
-const setLocalStorageItem = (id, val) => global.window.localStorage.setItem(id, val);
+const setLocalStorageItem = (id, val) => window.localStorage.setItem(id, val);
 
-const getLocalStorageItem = id => global.window.localStorage.getItem(id);
+const getLocalStorageItem = id => window.localStorage.getItem(id);
 
-const removeLocalStorageItem = id => global.window.localStorage.removeItem(id);
+const removeLocalStorageItem = id => window.localStorage.removeItem(id);
 
 /**
  * Cloudentity OAuth2 flow client for Javascript SPAs
@@ -129,11 +129,11 @@ class CloudentityAuth {
     }
 
     if (this.options.implicit === true) {
-      global.window.location.href = CloudentityAuth._calcAuthorizationUrlImplicit(finalOptions);
+      window.location.href = CloudentityAuth._calcAuthorizationUrlImplicit(finalOptions);
     } else {
       CloudentityAuth._calcAuthorizationUrl(finalOptions)
         .then(authorizationUri => {
-          global.window.location.href = authorizationUri;
+          window.location.href = authorizationUri;
         });
     }
   }
@@ -149,7 +149,7 @@ class CloudentityAuth {
     if (!token) {
       return Promise.reject({error: ERRORS.UNAUTHORIZED});
     }
-    return global.window.fetch(this.options.userInfoUri, {
+    return window.fetch(this.options.userInfoUri, {
       headers: {
         'Accept': 'application/json',
         'Authorization': 'Bearer ' + token
@@ -166,12 +166,12 @@ class CloudentityAuth {
    * @returns {Promise}
    */
   getAuth (options) {
-    const queryString = CloudentityAuth._parseQueryString(global.window.location.search.substring(1));
-    const hashString = CloudentityAuth._parseQueryString(global.window.location.hash.substring(1));
+    const queryString = CloudentityAuth._parseQueryString(window.location.search.substring(1));
+    const hashString = CloudentityAuth._parseQueryString(window.location.hash.substring(1));
     const optionsExist = options && typeof options === 'object';
     const isSilentAuthFlow = optionsExist && options.silent === true;
     const dynamicRedirectUri = optionsExist && typeof options.dynamicRedirectUri === 'string' && options.dynamicRedirectUri;
-    const postSilentAuthSuccessMessage = success => global.window.parent.postMessage(success ? SILENT_AUTH_SUCCESS_MESSAGE : SILENT_AUTH_ERROR_MESSAGE, global.window.location.origin);
+    const postSilentAuthSuccessMessage = success => window.parent.postMessage(success ? SILENT_AUTH_SUCCESS_MESSAGE : SILENT_AUTH_ERROR_MESSAGE, window.location.origin);
     const params = {...queryString, ...hashString}
 
     if (this.options.implicit === true && hashString.access_token) {
@@ -179,7 +179,7 @@ class CloudentityAuth {
       if (hashString.id_token) {
         CloudentityAuth._setIdToken(this.options, hashString.id_token);
       }
-      global.window.history.replaceState('', global.window.document.title, global.window.location.pathname + global.window.location.search);
+      window.history.replaceState('', window.document.title, window.location.pathname + window.location.search);
       return Promise.resolve(hashString);
     }
 
@@ -213,7 +213,7 @@ class CloudentityAuth {
             + '&redirect_uri=' + encodeURIComponent(isSilentAuthFlow && this.options.silentAuthRedirectUri ? this.options.silentAuthRedirectUri : (dynamicRedirectUri || this.options.redirectUri))
             + '&code_verifier=' + encodeURIComponent(pkceCodeVerifier);
 
-        return global.window.fetch(this.options.tokenUri, {
+        return window.fetch(this.options.tokenUri, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
@@ -326,7 +326,7 @@ class CloudentityAuth {
       + (clientSecret ? '&client_secret=' + encodeURIComponent(clientSecret) : '')
       + (customFieldsToUrlEncodedString && '&' + customFieldsToUrlEncodedString);
 
-    return global.window.fetch(this.options.tokenUri, {
+    return window.fetch(this.options.tokenUri, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -393,7 +393,7 @@ class CloudentityAuth {
    */
   revokeAuth () {
     const token = CloudentityAuth._getAccessToken(this.options);
-    return global.window.fetch(this.options.logoutUri, {
+    return window.fetch(this.options.logoutUri, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
@@ -635,7 +635,7 @@ class CloudentityAuth {
     if (token) {
       let payload = token.split('.')[1];
       let base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-      let jsonPayload = decodeURIComponent(global.window.atob(base64).split('').map(function(c) {
+      let jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
         return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
       }).join(''));
       let jsonPayloadParsed = JSON.parse(jsonPayload)
