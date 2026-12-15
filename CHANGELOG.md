@@ -1,3 +1,7 @@
+## [2.0.10] - 2026-12-14
+### Fixed
+- The bundle no longer calls `new Function`, so it loads without errors or CSP violation reports under a Content Security Policy that omits `'unsafe-eval'`
+
 ## [2.0.9] - 2025-09-12
 ### Added
 - `debug` query param support in authorize
